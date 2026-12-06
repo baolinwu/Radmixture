@@ -1,13 +1,7 @@
-#include <R.h>
-#include <string.h>
-#include <math.h>
-#include <Rmath.h>
-#include <R_ext/Lapack.h>   // definitions of linear solvers
-#include <stdlib.h>
-#include <stdio.h>
-#include <stdint.h>
-#include <limits.h>
 #include "admix.h"
+#include <R_ext/Lapack.h>   // definitions of linear solvers
+
+int radmix_nthreads = 1;
 
 /* 
   Admixture model
@@ -22,7 +16,7 @@ double Lbinom(double p, double g){
   if( (p<=0)&(g>0) ) return -50;
   if( (p>=1)&(g<2) ) return -50;
   
-  double llk;
+  double llk = 0;
   if(g<=0){
     llk = 2*log(1-p); // (1-p)*(1-p);
   } 
@@ -58,6 +52,9 @@ double Pllk(double *P_j, double *Q_ki, double *G_j, int *N, int *K){
 /* Marginal log likelihood for all SNPs (across N samples) */
 double LogLikelihood(double *P_kj, double *Q_ki, double *G, int *N, int *M, int *K){
   int j; double llk=0;
+#ifdef _OPENMP
+#pragma omp parallel for num_threads(radmix_nthreads) reduction(+:llk) schedule(static)
+#endif
   for(j=0; j<*M; j++){
     llk += Pllk(P_kj+(*K)*j, Q_ki, G+(*N)*j, N, K);
   }
@@ -70,18 +67,23 @@ double LogLikelihood(double *P_kj, double *Q_ki, double *G, int *N, int *M, int 
    Refer to R_ext/Lapack.h 
 */
 // compute V <= Q^{-1}V; Q: KxK square matrix; ipiv: K-dim vector
-void Lsolve(double *V, double *Q, int K, int *ipiv){
-  char *trans = "N";
-  int dim=1, info=-2, K1=K;
+// returns 0 on success; non-zero if the system is singular or the solution is not finite
+int Lsolve(double *V, double *Q, int K, int *ipiv){
+  const char *trans = "N";
+  int dim=1, info=-2, K1=K, k;
   F77_CALL(dgetrf)(&K1,&K1, Q, &K1, ipiv, &info);
+  if(info!=0) return 1;
   F77_CALL(dgetrs)(trans, &K1, &dim, Q, &K1, ipiv, V, &K1, &info  FCONE);
+  if(info!=0) return 1;
+  for(k=0; k<K; k++) if(!R_FINITE(V[k])) return 1;
+  return 0;
 }
 
 
 
 
 // update all Q's in one-step
-void Qa_qn(double *Q1, double *Q2, double *Q3, double *Q4, double *Q5, double *Qa, // double *P_kj, double *G,
+int Qa_qn(double *Q1, double *Q2, double *Q3, double *Q4, double *Q5, double *Qa, // double *P_kj, double *G,
 	   int *K, int *N, int *M, double *Q6){
   int i, k, ii, ik;
   // QN3 acc
@@ -98,7 +100,7 @@ void Qa_qn(double *Q1, double *Q2, double *Q3, double *Q4, double *Q5, double *Q
       UV[6] += u1*u3/(*N) - u1*v3/(*N); UV[7] += u2*u3/(*N) - u2*v3/(*N); UV[8] += u3*u3/(*N) - u3*v3/(*N);
     }
   }
-  Lsolve(UX, UV, 3, ipiv);
+  if(Lsolve(UX, UV, 3, ipiv)) return 1;
   for(i=0; i<*N; i++){
     ii = (*K)*i;
     for(k=0; k<*K; k++){
@@ -108,10 +110,11 @@ void Qa_qn(double *Q1, double *Q2, double *Q3, double *Q4, double *Q5, double *Q
     }
     proj_q(Qa+ii, Q6, K);
   }
+  return 0;
 }
 
 
-void Pa_qn(double *P1, double *P2, double *P3, double *P4, double *P5, double *Pa, // double *Q_ki, double *G,
+int Pa_qn(double *P1, double *P2, double *P3, double *P4, double *P5, double *Pa, // double *Q_ki, double *G,
 	   int *K, int *N, int *M){
   int j, k, jj, jk; 
   // QN3 acc
@@ -128,7 +131,7 @@ void Pa_qn(double *P1, double *P2, double *P3, double *P4, double *P5, double *P
       UV[6] += u1*u3/(*M) - u1*v3/(*M); UV[7] += u2*u3/(*M) - u2*v3/(*M); UV[8] += u3*u3/(*M) - u3*v3/(*M);
     }
   }
-  Lsolve(UX, UV, 3, ipiv);
+  if(Lsolve(UX, UV, 3, ipiv)) return 1;
   double a1 = 0;
   for(j=0; j<*M; j++){
     jj = (*K)*j;
@@ -139,6 +142,7 @@ void Pa_qn(double *P1, double *P2, double *P3, double *P4, double *P5, double *P
       Pa[jk] = fmin(fmax(P5[jk] + a1, 1e-7), 1-1e-7);
     }
   }
+  return 0;
 }
 
 
@@ -146,7 +150,7 @@ void Pa_qn(double *P1, double *P2, double *P3, double *P4, double *P5, double *P
 
 
 // Update Q/P all in once
-void QP_qn(double *Q1, double *Q2, double *Q3, double *Q4, double *Q5,
+int QP_qn(double *Q1, double *Q2, double *Q3, double *Q4, double *Q5,
 	   double *P1, double *P2, double *P3, double *P4, double *P5,
 	   double *Qa, double *Pa,  int *K, int *N, int *M, double *Q6){
   int i, k, ii, ik, j, jj, jk;
@@ -175,7 +179,7 @@ void QP_qn(double *Q1, double *Q2, double *Q3, double *Q4, double *Q5,
       UV[6] += u1*u3/NM - u1*v3/NM; UV[7] += u2*u3/NM - u2*v3/NM; UV[8] += u3*u3/NM - u3*v3/NM;
     }
   }
-  Lsolve(UX, UV, 3, ipiv);
+  if(Lsolve(UX, UV, 3, ipiv)) return 1;
   for(i=0; i<*N; i++){
     ii = (*K)*i;
     for(k=0; k<*K; k++){
@@ -194,6 +198,7 @@ void QP_qn(double *Q1, double *Q2, double *Q3, double *Q4, double *Q5,
       Pa[jk] = fmin(fmax(P5[jk] + u1, 1e-7), 1-1e-7);
     }
   }
+  return 0;
 }
 
 

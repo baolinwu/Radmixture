@@ -12,49 +12,75 @@ Radmixture(
   maxit = 100,
   rtol = 1e-07,
   trace = FALSE,
+  ncores = 1,
+  kmeans.snps = 5000,
   ...
 )
 }
 \arguments{
-\item{G}{genotype matrix of n by m}
+\item{G}{genotype matrix of n by m (individuals by SNPs), with values in \eqn{[0,2]} or \code{NA}}
 
-\item{K}{number of ancestry populations}
+\item{K}{number of ancestry populations (at least 2)}
 
-\item{pinit}{list of starting values of parameters: Q (nxK ancestry proportions); P (Kxm ancestry population allele freq). If not provided, a k-means clustering will be used to provide an intial estimate as starting values.}
+\item{pinit}{list of starting values of parameters: Q (nxK ancestry proportions); P (Kxm ancestry population allele freq). If not provided, a k-means clustering will be used to provide an initial estimate as starting values.}
 
 \item{Kem}{number of EM iterations within each ECME step}
 
 \item{maxit}{maximum number of iterations}
 
-\item{rtol}{convergence threshold for relative change of log likelihood}
+\item{rtol}{convergence threshold for the relative change of the log likelihood, \eqn{|\ell_{new}-\ell_{old}|/(1+|\ell_{old}|)}}
 
-\item{trace}{whether monitoring convergence}
+\item{trace}{whether to print the log likelihood at each iteration}
 
-\item{...}{additional inputs passed to kmeans() to compute the initial parameter values}
+\item{ncores}{number of threads used by the compiled code (OpenMP; ignored if the package was built without OpenMP support)}
+
+\item{kmeans.snps}{maximum number of SNPs used by the k-means clustering that computes the starting values (smaller values reduce memory use and run time of the initialisation for large n)}
+
+\item{...}{additional inputs passed to kmeans() to compute the initial parameter values (e.g. \code{nstart})}
 }
 \value{
 \describe{
   \item{Q}{  nxK matrix of ancestry proportions }
   \item{P}{ Kxm matrix of ancestry population allele frequencies }
-  \item{Cs}{ estimated ancestry indicators }
-  \item{llk}{ sequence of computed log likelihoods over all iterations }
+  \item{Cs}{ estimated ancestry indicators (component with the largest ancestry proportion) }
+  \item{llk}{ sequence of computed log likelihoods (initial value and one per iteration) }
+  \item{iter}{ number of iterations }
+  \item{converged}{ whether the convergence criterion was met before \code{maxit} iterations }
+  \item{nfail}{ number of individual (Q) and SNP (P) quadratic programming updates that failed numerically and were replaced by EM updates }
 }
 }
 \description{
 Given n unrelated individuals with m SNP markers, coming from K ancestry populations,
-we implement a quasi-Newton (with 3 secant conditions) accelerated quadratic program/ECME algorithms to compute the maximum likelihood estimates of an admixture model, with parameters
+we implement a quasi-Newton (with 3 secant conditions) accelerated quadratic program/ECME algorithm to compute the maximum likelihood estimates of an admixture model, with parameters
 (1) Q: an nxK matrix of ancestry proportions for n individuals; (2) P: a Kxm matrix of ancestry population allele frequencies across m SNPs.
 The individual allele frequencies are modeled as \eqn{\theta=QP} and the genotypes are modeled with Binomial distributions with probability \eqn{\theta}.
 }
+\details{
+Genotypes may be hard calls (0, 1, 2) or imputed dosages in \eqn{[0,2]}. Missing genotypes (\code{NA}) are
+allowed and are ignored in the likelihood. Monomorphic SNPs are allowed. Starting values are obtained by k-means clustering of the
+standardized genotypes of (at most \code{kmeans.snps} randomly chosen) polymorphic SNPs, followed by block-relaxation EM sweeps;
+the k-means step uses the random number generator, so call \code{set.seed()} for reproducible results.
+}
 \examples{
+set.seed(123)
+n=200; K=3; m1 = 600; m0 = 1000; m=m0+m1
+P1 = t(sapply(1:K, function(j) runif(m1)))
+P0 = matrix(runif(m0), K,m0, byrow=TRUE)
+P = cbind(P1,P0)
+Q = matrix(runif(n*K), n,K); Q = Q/rowSums(Q)
+tha = Q\%*\%P; G = matrix(rbinom(n*m, 2, tha), n,m)
+a1 = Radmixture(G, K=K, Kem=5, maxit=1e3, rtol=1e-7)
+a1$iter; a1$converged
+ik = apply(abs(cor(Q, a1$Q)), 1, which.max)
+diag(cor(Q, a1$Q[,ik]))
+\donttest{
+## larger example
 n=1000; K=4; m1 = 3000; m0 = 5000; m=m0+m1
 P1 = t(sapply(1:K, function(j) runif(m1)))
 P0 = matrix(runif(m0), K,m0, byrow=TRUE)
 P = cbind(P1,P0)
 Q = matrix(runif(n*K), n,K); Q = Q/rowSums(Q)
 tha = Q\%*\%P; G = matrix(rbinom(n*m, 2, tha), n,m)
-jj = which(apply(G, 2, sd)>0)
-G = G[,jj]; P = P[,jj]
 a1 = Radmixture(G,K=K, Kem=5,maxit=1e3,rtol=1e-7,trace=TRUE)
 apply(Q, 2, range); apply(a1$Q, 2, range); cor(Q, a1$Q)
 table(a1$Cs, apply(Q, 1, which.max))
@@ -68,6 +94,7 @@ ml = nnet::multinom(Y~a1$Q[,-1], maxit=1e3)
 Yc = apply(ml$fitted, 1, which.max)
 table(Y, Yc); mean(Yc!=Y)
 }
+}
 \references{
 Wu B (2026) Radmixture: an R package for fast and robust likelihood-based estimation of admixture model for global ancestry inference. tech rep.
 
@@ -76,4 +103,6 @@ Ko S, Chu BB, Peterson D, Okenwa C, Papp JC, Alexander DH, et al. (2023) Unsuper
 D.H. Alexander, J. Novembre, and K. Lange (2009) Fast model-based estimation of ancestry in unrelated individuals. Genome Research, 19:1655-1664.
 
 H. Zhou, D.H. Alexander, and K. Lange (2011). A quasi-Newton method for accelerating the convergence of iterative optimization algorithms. Statistics and Computing, 21:261-273.
+
+D. Goldfarb and A. Idnani (1983). A numerically stable dual method for solving strictly convex quadratic programs. Mathematical Programming, 27:1-33.
 }

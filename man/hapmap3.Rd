@@ -8,7 +8,7 @@
 A data list hapmap3 with two components
 \describe{
   \item{Y}{ population indicators: 1,2,3,4 for (CEU, ASW, MEX, YRI)  }
-  \item{G}{ 324x13928 matrix of genotypes }
+  \item{G}{ 324x13928 matrix of genotypes (0/1/2, \code{NA} = missing) }
 }
 }
 \source{
@@ -25,24 +25,24 @@ Data are constructed from the Phase 3 of the HapMap Project. Selected individual
 (4) YRI: Yoruba in Ibadan, Nigeria (n=113).
 A subset of the 1,440,616 available markers were chosen according to two criteria: (1) to minimize background linkage disequilibrium, adjacent markers must be no closer than 200 kb apart,
 and (2) no more than 5\% of the genotypes must be missing.
-Based on the genotypes for these markers for the unrelated individuals from the CEU, YRI, MEX, and ASW samples, a data set of 13,298 markers typed on 324 individuals are selected.
+Based on the genotypes for these markers for the unrelated individuals from the CEU, YRI, MEX, and ASW samples, a data set of 13,928 markers typed on 324 individuals was selected. Genotypes are coded as the number of copies of allele A2 in the original PLINK files; the 11,894 missing genotypes (0.26\%) are coded as \code{NA}. Rows and columns are named by individual and SNP identifiers.
 }
 \examples{
 data(hapmap3); G = hapmap3$G; Y = hapmap3$Y
-jj = which(apply(G, 2, sd)>0); G = G[,jj]
-h1 = Radmixture(G,K=4, Kem=5,maxit=1e2,rtol=1e-7,trace=TRUE, nstart=5)
+\donttest{
+## several random starts; keep the fit with the largest log likelihood
+fits = lapply(1:5, function(s){ set.seed(s); Radmixture(G, K=4, maxit=500, rtol=1e-8, nstart=5) })
+sapply(fits, function(f) tail(f$llk, 1))
+h1 = fits[[which.max(sapply(fits, function(f) tail(f$llk, 1)))]]
 apply(h1$Q, 2, range)
 table(h1$Cs, Y)
-## pdf(file='hapmap3-Q.pdf', width=8, height=6)
-barplot(t(h1$Q), col=rainbow(4), xlab="Individuals", ylab="Ancestry proportions (Q)", border=NA, ylim=c(-0.08,1))
+barplot(t(h1$Q), col=rainbow(4), xlab="Individuals", ylab="Ancestry proportions (Q)",
+        border=NA, ylim=c(-0.08,1))
 yn = c(0, cumsum(table(Y)[c(2,1,3,4)]))
 for(i in 1:4) lines(c(yn[i]+1,yn[i+1])*1.2, c(-0.02,-0.02)+i*0.002, lwd=2, col=1)
 text(1.2*(yn[-5]/2+yn[-1]/2),-0.04+1:4*0.002, c('ASW', 'CEU', 'MEX', 'YRI'), col=1)
 pairs(h1$Q, col=Y, pch=Y)
-ml = nnet::multinom(Y~h1$Q[,-1])
-logLik(ml)
-cl = apply(ml$fitted, 1, which.max)
-table(cl, Y)
+}
 }
 \references{
 Wu B (2026) Radmixture: an R package for fast and robust likelihood-based estimation of admixture model for global ancestry inference. tech rep.

@@ -12,41 +12,46 @@ Qadmixture(
   maxit = 100,
   rtol = 1e-07,
   trace = FALSE,
-  ...
+  ncores = 1
 )
 }
 \arguments{
-\item{G}{genotype matrix of n by m}
+\item{G}{genotype matrix of n by m, with values in \eqn{[0,2]} or \code{NA}}
 
 \item{P}{Kxm matrix of allele freqs for K ancestry populations}
 
-\item{pinit}{list of starting values of Q (nxK ancestry proportions).  If not provided, a k-means clustering will be used to provide an intial estimate as starting values.}
+\item{pinit}{list with starting values Q (nxK ancestry proportions). If not provided, all individuals start from equal proportions 1/K.}
 
 \item{Kem}{number of EM iterations within each ECME step}
 
 \item{maxit}{maximum number of iterations}
 
-\item{rtol}{convergence threshold for relative change of log likelihood}
+\item{rtol}{convergence threshold for the relative change of the log likelihood}
 
-\item{trace}{whether monitoring convergence}
+\item{trace}{whether to print the log likelihood at each iteration}
 
-\item{...}{additional inputs passed to kmeans() to compute the initial parameter values}
+\item{ncores}{number of threads used by the compiled code (OpenMP)}
 }
 \value{
 \describe{
   \item{Q}{  nxK matrix of ancestry proportions }
   \item{Cs}{ estimated ancestry indicators }
-  \item{llk}{ sequence of computed log likelihoods over all iterations }
+  \item{llk}{ sequence of computed log likelihoods (initial value and one per iteration) }
+  \item{iter}{ number of iterations }
+  \item{converged}{ whether the convergence criterion was met before \code{maxit} iterations }
+  \item{nfail}{ number of individual quadratic programming updates that failed numerically and were replaced by EM updates }
 }
 }
 \description{
 Given n unrelated individuals with m SNP markers, coming from K ancestry populations,
 the admixture model has parameters
 (1) Q, an nxK matrix of ancestry proportions for n individuals; (2) P, a Kxm matrix of ancestry population allele freq for m SNPs.
-The individual sample allele freq is modeled as \eqn{\theta=PQ} and the genotypes are modeled with a Binomial distribution with probability \eqn{\theta}.
-Here we assume P is given and try to estimate Q for each individual. An EM algorithm with quasi-Newton acceleration is implemented.
+The individual sample allele freq is modeled as \eqn{\theta=QP} and the genotypes are modeled with a Binomial distribution with probability \eqn{\theta}.
+Here we assume P is given (e.g. estimated from a reference panel) and estimate Q for each individual, using EM starting values
+followed by quadratic programming with quasi-Newton acceleration. Missing genotypes (\code{NA}) are ignored.
 }
 \examples{
+set.seed(1)
 n=100; m = 1000; K=3; P = t(sapply(1:K, function(j) runif(m)))
 Q = matrix(runif(n*K), n,K); Q = Q/rowSums(Q)
 tha = Q\%*\%P; G = matrix(rbinom(n*m, 2, tha), n,m)
@@ -56,10 +61,6 @@ table(a1$Cs, apply(Q, 1, which.max))
 par(mfrow=c(1,2))
 barplot(t(a1$Q), col=rainbow(K), xlab="Individual #", ylab="Ancestry", border=NA)
 matplot(a1$Q, Q); abline(0,1, col=K+1, lwd=2, lty=2)
-Y = apply(Q, 1, which.max)
-ml = nnet::multinom(Y~a1$Q[,-1])
-Yc = apply(ml$fitted, 1, which.max)
-table(Y, Yc); mean(Yc!=Y)
 }
 \references{
 B. Wu (2026) Radmixture: an R package for fast and robust likelihood-based estimation of admixture model for global ancestry inference. tech rep.

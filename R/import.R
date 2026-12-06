@@ -1,4 +1,4 @@
-#' @useDynLib Radmixture
+#' @useDynLib Radmixture, .registration = TRUE, .fixes = "C_"
 NULL
 
 
@@ -7,6 +7,3 @@ NULL
 
 #' @importFrom nnet multinom
 NULL
-
-##' @importFrom Rcpp evalCpp 
-#NULL

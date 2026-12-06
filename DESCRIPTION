@@ -1,13 +1,21 @@
 Package: Radmixture
-Version: 1.0-1
-Date: 2026-10-01
-Author: Baolin Wu
-Maintainer: Baolin Wu <baolin.wu@uci.edu>
-Title: A suite of tools for population structure inference based on the admixture model
-Description: Very efficient and robust implementation of admixture model estimation for population structure/ancestry inference
+Version: 1.0-2
+Date: 2026-12-01
+Title: Fast and Robust Estimation of the Admixture Model for Ancestry Inference
+Authors@R: c(
+    person("Baolin", "Wu", email = "baolin.wu@uci.edu", role = c("aut", "cre"),
+    comment = "Fortran quadratic programming code (solveQP.f, dpori.f) from the 'quadprog' package (Berwin A. Turlach)"))
+Description: Fits the admixture model for global ancestry inference by maximum likelihood.
+    Starting values are obtained with block-relaxation expectation-maximization steps, and the
+    estimates are refined by sequential quadratic programming with quasi-Newton acceleration.
+    Both hard-called genotypes and imputed dosages are supported, missing genotypes are allowed,
+    and ancestry proportions can also be estimated with known ancestral allele frequencies.
+    Computationally intensive steps are implemented in C and Fortran, with optional 'OpenMP'
+    multithreading.
 Depends: R (>= 4.0.0)
 Imports: nnet, stats
 License: GPL-2
 Encoding: UTF-8
-URL: http://github.com/baolinwu/Radmixture
-Config/roxygen2/version: 8.1.1
+URL: https://github.com/baolinwu/Radmixture, https://baolinwu.github.io/Radmixture
+BugReports: https://github.com/baolinwu/Radmixture/issues
+Config/roxygen2/version: 8.1.2
