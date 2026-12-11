@@ -30,7 +30,7 @@ double Lbinom(double p, double g){
 }
 
 /* Marginal log likelihood for one given SNP (across N samples) */
-double Pllk(double *P_j, double *Q_ki, double *G_j, int *N, int *K){
+double Pllk(double *P_j, double *Q_ki, const double *G_j, int *N, int *K){
   int i, k;
   double g, llk=0, p, *qi;
   
@@ -50,13 +50,13 @@ double Pllk(double *P_j, double *Q_ki, double *G_j, int *N, int *K){
 
 
 /* Marginal log likelihood for all SNPs (across N samples) */
-double LogLikelihood(double *P_kj, double *Q_ki, double *G, int *N, int *M, int *K){
-  int j; double llk=0;
+double LogLikelihood(double *P_kj, double *Q_ki, const gsrc *g, int *K){
+  int j, N = g->n; double llk=0;
 #ifdef _OPENMP
 #pragma omp parallel for num_threads(radmix_nthreads) reduction(+:llk) schedule(static)
 #endif
-  for(j=0; j<*M; j++){
-    llk += Pllk(P_kj+(*K)*j, Q_ki, G+(*N)*j, N, K);
+  for(j=0; j<g->m; j++){
+    llk += Pllk(P_kj+(*K)*j, Q_ki, g_col(g, j, tid()), &N, K);
   }
   return llk;
 }

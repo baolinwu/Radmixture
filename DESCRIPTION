@@ -1,21 +1,26 @@
 Package: Radmixture
-Version: 1.0-2
-Date: 2026-12-01
-Title: Fast and Robust Estimation of the Admixture Model for Ancestry Inference
+Version: 1.1-4
+Date: 2026-12-10
+Title: Fast, Memory-efficient and Robust Admixture Estimation for Ancestry Inference
 Authors@R: c(
     person("Baolin", "Wu", email = "baolin.wu@uci.edu", role = c("aut", "cre"),
     comment = "Fortran quadratic programming code (solveQP.f, dpori.f) from the 'quadprog' package (Berwin A. Turlach)"))
-Description: Fits the admixture model for global ancestry inference by maximum likelihood.
+Description: Fits the admixture model for global ancestry inference by maximum likelihood,
+    and selects the number of ancestral populations via cross-validations (e.g., bi-cross-validation). 
     Starting values are obtained with block-relaxation expectation-maximization steps, and the
     estimates are refined by sequential quadratic programming with quasi-Newton acceleration.
     Both hard-called genotypes and imputed dosages are supported, missing genotypes are allowed,
     and ancestry proportions can also be estimated with known ancestral allele frequencies.
-    Computationally intensive steps are implemented in C and Fortran, with optional 'OpenMP'
-    multithreading.
+    Genotypes can be held as a numeric matrix, as 2-bit hard calls (read directly from PLINK binary
+    files) or as 1-byte dosages, which reduce memory use 32-fold and 8-fold. Computationally intensive
+    steps are implemented in C and Fortran, with 'OpenMP' multithreading.
 Depends: R (>= 4.0.0)
-Imports: nnet, stats
+Imports: graphics, nnet, stats, utils
 License: GPL-2
 Encoding: UTF-8
-URL: https://github.com/baolinwu/Radmixture, https://baolinwu.github.io/Radmixture
+Roxygen: list(markdown = TRUE)
+URL: https://github.com/baolinwu/Radmixture,
+        https://baolinwu.github.io/Radmixture
 BugReports: https://github.com/baolinwu/Radmixture/issues
 Config/roxygen2/version: 8.1.2
+NeedsCompilation: yes

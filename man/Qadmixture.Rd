@@ -16,7 +16,7 @@ Qadmixture(
 )
 }
 \arguments{
-\item{G}{genotype matrix of n by m, with values in \eqn{[0,2]} or \code{NA}}
+\item{G}{genotype matrix of n by m, with values in \eqn{[0,2]} or \code{NA}; or a \code{packedG} object (see \code{\link{pack_genotypes}}, \code{\link{pack_dosages}} and \code{\link{read_bed}})}
 
 \item{P}{Kxm matrix of allele freqs for K ancestry populations}
 
@@ -34,12 +34,12 @@ Qadmixture(
 }
 \value{
 \describe{
-  \item{Q}{  nxK matrix of ancestry proportions }
-  \item{Cs}{ estimated ancestry indicators }
-  \item{llk}{ sequence of computed log likelihoods (initial value and one per iteration) }
-  \item{iter}{ number of iterations }
-  \item{converged}{ whether the convergence criterion was met before \code{maxit} iterations }
-  \item{nfail}{ number of individual quadratic programming updates that failed numerically and were replaced by EM updates }
+\item{Q}{  nxK matrix of ancestry proportions }
+\item{Cs}{ estimated ancestry indicators }
+\item{llk}{ sequence of computed log likelihoods (initial value and one per iteration) }
+\item{iter}{ number of iterations }
+\item{converged}{ whether the convergence criterion was met before \code{maxit} iterations }
+\item{nfail}{ number of individual quadratic programming updates that failed numerically and were replaced by EM updates }
 }
 }
 \description{
@@ -63,7 +63,7 @@ barplot(t(a1$Q), col=rainbow(K), xlab="Individual #", ylab="Ancestry", border=NA
 matplot(a1$Q, Q); abline(0,1, col=K+1, lwd=2, lty=2)
 }
 \references{
-B. Wu (2026) Radmixture: an R package for fast and robust likelihood-based estimation of admixture model for global ancestry inference. tech rep.
+B. Wu (2026) Radmixture: fast, memory-efficient admixture estimation in R, with bi-cross-validation for choosing the number of ancestral populations. tech rep.
 
 D.H. Alexander, J. Novembre, and K. Lange (2009) Fast model-based estimation of ancestry in unrelated individuals. Genome Research, 19:1655-1664.
 

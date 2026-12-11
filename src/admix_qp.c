@@ -1,14 +1,5 @@
 #include "admix.h"
 
-/* thread index inside an OpenMP region (0 when compiled without OpenMP) */
-static int tid(void){
-#ifdef _OPENMP
-  return omp_get_thread_num();
-#else
-  return 0;
-#endif
-}
-
 /* project a K-dim vector Qa onto the simplex  s.t.: q_k >= 1e-7; \sum_k q_k = 1  (Qa is overwritten) */
 void proj_q(double *Q, double *Qa, int *K){
   double minp = 1e-7;
@@ -71,7 +62,7 @@ static int solve_QP(qp_ws *w, int meq, int K, int q){
 
 /* Newton/QP update of the ancestry proportions of one individual.
    g_i: genotypes of this individual (contiguous, length m). Returns 0 if the update was applied. */
-int Q_qp(double *g_i, double *Qi, double *P, int *m, int *K, qp_ws *w){
+int Q_qp(const double *g_i, double *Qi, double *P, int *m, int *K, qp_ws *w){
   int j, k, k1, Kq = *K, q = Kq+1, ierr;
   double pj, gj, pg, *Pj, *Dm = w->Dm, *d1 = w->d1;
 
@@ -120,7 +111,7 @@ int Q_qp(double *g_i, double *Qi, double *P, int *m, int *K, qp_ws *w){
 }
 
 /* Newton/QP update of the allele frequencies of one SNP (G_j contiguous, length n). Returns 0 on success. */
-int P_qp(double *G_j, double *Q, double *Pj, int *n, int *K, qp_ws *w){
+int P_qp(const double *G_j, double *Q, double *Pj, int *n, int *K, qp_ws *w){
   int i, k, k1, Kq = *K, q = 2*Kq, ierr;
   double pi, gi, pg, *Qi, *Dm = w->Dm, *d1 = w->d1;
 
@@ -178,55 +169,61 @@ double *transpose_G(double *G, int N, int M){
   return Gt;
 }
 
-/* ---- sweeps over individuals / SNPs (parallel over the independent sub-problems) ---- */
-void sweep_Q_em(double *Q_ki, double *P_kj, double *Gt, int *K, int *N, int *M, int Kem, qp_ws *ws){
-  int i;
+/* ---- sweeps over individuals / SNPs (parallel over the independent sub-problems) ----
+   Genotypes are obtained through the genotype source g (dense, or decoded from 2-bit codes
+   into a per-thread buffer). */
+void sweep_Q_em(double *Q_ki, double *P_kj, const gsrc *g, int *K, int Kem, qp_ws *ws){
+  int i, M = g->m;
 #ifdef _OPENMP
 #pragma omp parallel for num_threads(radmix_nthreads) schedule(static)
 #endif
-  for(i=0; i<*N; i++){
-    Qem(Q_ki+(*K)*i, P_kj, Gt+(size_t)(*M)*i, K, M, Kem, ws[tid()].pks);
+  for(i=0; i<g->n; i++){
+    int t = tid();
+    Qem(Q_ki+(*K)*i, P_kj, g_row(g, i, t), K, &M, Kem, ws[t].pks);
   }
 }
 
-void sweep_P_em(double *Q_ki, double *P_kj, double *G, int *K, int *N, int *M, int Kem, qp_ws *ws){
-  int j;
+void sweep_P_em(double *Q_ki, double *P_kj, const gsrc *g, int *K, int Kem, qp_ws *ws){
+  int j, N = g->n;
 #ifdef _OPENMP
 #pragma omp parallel for num_threads(radmix_nthreads) schedule(static)
 #endif
-  for(j=0; j<*M; j++){
-    Pem(P_kj+(*K)*j, Q_ki, G+(size_t)(*N)*j, N, K, Kem, ws[tid()].pks);
+  for(j=0; j<g->m; j++){
+    int t = tid();
+    Pem(P_kj+(*K)*j, Q_ki, g_col(g, j, t), &N, K, Kem, ws[t].pks);
   }
 }
 
 /* QP sweep for Q; an individual whose QP fails falls back to EM. Returns the number of failures. */
-int sweep_Q_qp(double *Q_ki, double *P_kj, double *Gt, int *K, int *N, int *M, int Kem, qp_ws *ws){
-  int i, nf=0;
+int sweep_Q_qp(double *Q_ki, double *P_kj, const gsrc *g, int *K, int Kem, qp_ws *ws){
+  int i, nf=0, M = g->m;
 #ifdef _OPENMP
 #pragma omp parallel for num_threads(radmix_nthreads) schedule(dynamic,16) reduction(+:nf)
 #endif
-  for(i=0; i<*N; i++){
-    qp_ws *w = ws+tid();
-    double *gi = Gt+(size_t)(*M)*i;
-    if(Q_qp(gi, Q_ki+(*K)*i, P_kj, M, K, w)!=0){
+  for(i=0; i<g->n; i++){
+    int t = tid();
+    qp_ws *w = ws+t;
+    const double *gi = g_row(g, i, t);
+    if(Q_qp(gi, Q_ki+(*K)*i, P_kj, &M, K, w)!=0){
       nf++;
-      Qem(Q_ki+(*K)*i, P_kj, gi, K, M, Kem, w->pks);
+      Qem(Q_ki+(*K)*i, P_kj, gi, K, &M, Kem, w->pks);
     }
   }
   return nf;
 }
 
-int sweep_P_qp(double *Q_ki, double *P_kj, double *G, int *K, int *N, int *M, int Kem, qp_ws *ws){
-  int j, nf=0;
+int sweep_P_qp(double *Q_ki, double *P_kj, const gsrc *g, int *K, int Kem, qp_ws *ws){
+  int j, nf=0, N = g->n;
 #ifdef _OPENMP
 #pragma omp parallel for num_threads(radmix_nthreads) schedule(dynamic,64) reduction(+:nf)
 #endif
-  for(j=0; j<*M; j++){
-    qp_ws *w = ws+tid();
-    double *Gj = G+(size_t)(*N)*j;
-    if(P_qp(Gj, Q_ki, P_kj+(*K)*j, N, K, w)!=0){
+  for(j=0; j<g->m; j++){
+    int t = tid();
+    qp_ws *w = ws+t;
+    const double *Gj = g_col(g, j, t);
+    if(P_qp(Gj, Q_ki, P_kj+(*K)*j, &N, K, w)!=0){
       nf++;
-      Pem(P_kj+(*K)*j, Q_ki, Gj, N, K, Kem, w->pks);
+      Pem(P_kj+(*K)*j, Q_ki, Gj, &N, K, Kem, w->pks);
     }
   }
   return nf;
@@ -243,12 +240,11 @@ qp_ws *alloc_all_ws(int K){
   Joint estimation of Q and P.
   nfail[0], nfail[1]: number of individual/SNP QP updates that failed and were replaced by EM updates.
 */
-void radmixture_qp(double *Q_ki, double *P_kj, double *LLK, int *N, int *M, double *G_ij, int *K, int *Kem,
+void radmixture_qp(double *Q_ki, double *P_kj, double *LLK, const gsrc *g, int *K, int *Kem,
 		   int *itMax, double *eps, int *verb, int *nfail){
-  int k, it;
-  size_t KN=(size_t)(*K)*(*N), KM=(size_t)(*K)*(*M);
+  int k, it, N = g->n, M = g->m;
+  size_t KN=(size_t)(*K)*N, KM=(size_t)(*K)*M;
   double *Ps, *Qs, delta;
-  double *Gt = transpose_G(G_ij, *N, *M);
   qp_ws *ws = alloc_all_ws(*K);
   double *Q6 = (double *) R_alloc(*K, sizeof(double));
   Ps = (double *) R_alloc(KM*6, sizeof(double));
@@ -257,14 +253,14 @@ void radmixture_qp(double *Q_ki, double *P_kj, double *LLK, int *N, int *M, doub
 
   // starting values: block relaxation with embedded EM steps
   for(it=0; it<6; it++){
-    sweep_Q_em(Q_ki, P_kj, Gt, K, N, M, *Kem, ws);
-    sweep_P_em(Q_ki, P_kj, G_ij, K, N, M, *Kem, ws);
+    sweep_Q_em(Q_ki, P_kj, g, K, *Kem, ws);
+    sweep_P_em(Q_ki, P_kj, g, K, *Kem, ws);
     if(it<5){
       memcpy(Qs+KN*it, Q_ki, KN*sizeof(double));  memcpy(Ps+KM*it, P_kj, KM*sizeof(double));
     }
   }
   double llk0, llkq, llk1;
-  llk1 = LogLikelihood(P_kj, Q_ki, G_ij, N, M, K);
+  llk1 = LogLikelihood(P_kj, Q_ki, g, K);
   LLK[0] = llk1;
   if(*verb>0) Rprintf("Initial LLK = %10.9f \n", llk1);
 
@@ -275,21 +271,21 @@ void radmixture_qp(double *Q_ki, double *P_kj, double *LLK, int *N, int *M, doub
     llk0 = llk1;
     // QP (with per-individual / per-SNP EM fallback)
     memcpy(Qs+5*KN, Q_ki, KN*sizeof(double));  memcpy(Ps+5*KM, P_kj, KM*sizeof(double));
-    nfail[0] += sweep_Q_qp(Q_ki, P_kj, Gt, K, N, M, *Kem, ws);
-    nfail[1] += sweep_P_qp(Q_ki, P_kj, G_ij, K, N, M, *Kem, ws);
-    llkq = LogLikelihood(P_kj, Q_ki, G_ij, N, M, K);
+    nfail[0] += sweep_Q_qp(Q_ki, P_kj, g, K, *Kem, ws);
+    nfail[1] += sweep_P_qp(Q_ki, P_kj, g, K, *Kem, ws);
+    llkq = LogLikelihood(P_kj, Q_ki, g, K);
     if(!(llkq>=llk0)){
       // QP sweep decreased the likelihood: replace it by an EM sweep
       memcpy(Q_ki, Qs+5*KN, KN*sizeof(double)); memcpy(P_kj, Ps+5*KM, KM*sizeof(double));
-      sweep_Q_em(Q_ki, P_kj, Gt, K, N, M, *Kem, ws);
-      sweep_P_em(Q_ki, P_kj, G_ij, K, N, M, *Kem, ws);
-      llkq = LogLikelihood(P_kj, Q_ki, G_ij, N, M, K);
+      sweep_Q_em(Q_ki, P_kj, g, K, *Kem, ws);
+      sweep_P_em(Q_ki, P_kj, g, K, *Kem, ws);
+      llkq = LogLikelihood(P_kj, Q_ki, g, K);
     }
 
     // quasi-Newton acceleration (3 secant conditions); accepted only if it increases the likelihood
     llk1 = llkq;
-    if(QP_qn(Qs+KN*2, Qs+KN*3, Qs+KN*4, Qs+KN*5, Q_ki,  Ps+KM*2, Ps+KM*3, Ps+KM*4, Ps+KM*5, P_kj,  Qs, Ps, K, N, M, Q6)==0){
-      double llka = LogLikelihood(Ps, Qs, G_ij, N, M, K);
+    if(QP_qn(Qs+KN*2, Qs+KN*3, Qs+KN*4, Qs+KN*5, Q_ki,  Ps+KM*2, Ps+KM*3, Ps+KM*4, Ps+KM*5, P_kj,  Qs, Ps, K, &N, &M, Q6)==0){
+      double llka = LogLikelihood(Ps, Qs, g, K);
       if(llka>llkq){
         llk1 = llka;
         memcpy(P_kj, Ps, KM*sizeof(double));  memcpy(Q_ki, Qs, KN*sizeof(double));

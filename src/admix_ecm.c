@@ -11,7 +11,7 @@
 /*   EM nested within ECME          */
 /* individual sample mixing proportion estimation: Q.
    g_i: genotypes of individual i, contiguous (length M). */
-void Qem(double *Q_i, double *P_kj, double *g_i, int *K, int *M, int itMax, double *qi){
+void Qem(double *Q_i, double *P_kj, const double *g_i, int *K, int *M, int itMax, double *qi){
   int j, k, it=0;
   double gj, a1, *pj, delta, q0;
 
@@ -53,7 +53,7 @@ void Qem(double *Q_i, double *P_kj, double *g_i, int *K, int *M, int itMax, doub
 }
 
 /* allele freq estimation; G_j: genotypes of SNP j (contiguous, length N) */
-void Pem(double *P_j, double *Q_ki, double *G_j, int *N, int *K, int itMax, double *pks){
+void Pem(double *P_j, double *Q_ki, const double *G_j, int *N, int *K, int itMax, double *pks){
   int i, k, it=0;
   double gi, a1, *qi, *pk1, *pk2, den;
   pk1 = pks; pk2 = pks+(*K);

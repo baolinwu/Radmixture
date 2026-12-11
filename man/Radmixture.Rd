@@ -14,11 +14,12 @@ Radmixture(
   trace = FALSE,
   ncores = 1,
   kmeans.snps = 5000,
+  kmeans.n = 20000,
   ...
 )
 }
 \arguments{
-\item{G}{genotype matrix of n by m (individuals by SNPs), with values in \eqn{[0,2]} or \code{NA}}
+\item{G}{genotype matrix of n by m (individuals by SNPs), with values in \eqn{[0,2]} or \code{NA}; or a \code{packedG} object made by \code{\link{pack_genotypes}} or \code{\link{read_bed}} (2-bit hard calls; same results, 32 times less memory) or by \code{\link{pack_dosages}} (1-byte imputed dosages; 8 times less memory)}
 
 \item{K}{number of ancestry populations (at least 2)}
 
@@ -36,17 +37,19 @@ Radmixture(
 
 \item{kmeans.snps}{maximum number of SNPs used by the k-means clustering that computes the starting values (smaller values reduce memory use and run time of the initialisation for large n)}
 
+\item{kmeans.n}{maximum number of individuals used by the k-means clustering; when there are more, a random subset is clustered and the starting allele frequencies are computed from it. The k-means step needs about 32 x min(n, kmeans.n) x kmeans.snps bytes of working memory, which for large packed data sets can exceed the memory used by the genotypes; smaller values of kmeans.snps (e.g. 1000) are then recommended}
+
 \item{...}{additional inputs passed to kmeans() to compute the initial parameter values (e.g. \code{nstart})}
 }
 \value{
 \describe{
-  \item{Q}{  nxK matrix of ancestry proportions }
-  \item{P}{ Kxm matrix of ancestry population allele frequencies }
-  \item{Cs}{ estimated ancestry indicators (component with the largest ancestry proportion) }
-  \item{llk}{ sequence of computed log likelihoods (initial value and one per iteration) }
-  \item{iter}{ number of iterations }
-  \item{converged}{ whether the convergence criterion was met before \code{maxit} iterations }
-  \item{nfail}{ number of individual (Q) and SNP (P) quadratic programming updates that failed numerically and were replaced by EM updates }
+\item{Q}{  nxK matrix of ancestry proportions }
+\item{P}{ Kxm matrix of ancestry population allele frequencies }
+\item{Cs}{ estimated ancestry indicators (component with the largest ancestry proportion) }
+\item{llk}{ sequence of computed log likelihoods (initial value and one per iteration) }
+\item{iter}{ number of iterations }
+\item{converged}{ whether the convergence criterion was met before \code{maxit} iterations }
+\item{nfail}{ number of individual (Q) and SNP (P) quadratic programming updates that failed numerically and were replaced by EM updates }
 }
 }
 \description{
@@ -96,7 +99,7 @@ table(Y, Yc); mean(Yc!=Y)
 }
 }
 \references{
-Wu B (2026) Radmixture: an R package for fast and robust likelihood-based estimation of admixture model for global ancestry inference. tech rep.
+B. Wu (2026) Radmixture: fast, memory-efficient admixture estimation in R, with bi-cross-validation for choosing the number of ancestral populations. tech rep.
 
 Ko S, Chu BB, Peterson D, Okenwa C, Papp JC, Alexander DH, et al. (2023) Unsupervised discovery of ancestry-informative markers and genetic admixture proportions in biobank-scale datasets. Am J Hum Genet. 2023 Feb 2;110(2):314–25.
 

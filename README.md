@@ -1,7 +1,8 @@
 # Radmixture
 
-An R package for fast and robust estimation of admixture model for population structure inference and related research questions. We combine various acceleration techniques (ECME, quasi-Newton, multi-threading) to improve the algorithm convergence and provide statistical insights to check the model fitting
-and convergence issues.
+An R package for fast, memory-efficient, and robust admixture estimation for population structure inference and related research questions. 
+We combine various acceleration techniques (ECME, quasi-Newton, multi-threading) to improve the algorithm convergence and 
+implement cross-validation strategies (entrywise, bi-cross-validation, and blockwise) to choose the number of ancestral populations.
 
 ## Sample codes for running the analysis
 ```

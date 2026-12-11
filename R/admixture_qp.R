@@ -10,7 +10,7 @@
 #' standardized genotypes of (at most \code{kmeans.snps} randomly chosen) polymorphic SNPs, followed by block-relaxation EM sweeps;
 #' the k-means step uses the random number generator, so call \code{set.seed()} for reproducible results.
 #'
-#' @param G genotype matrix of n by m (individuals by SNPs), with values in \eqn{[0,2]} or \code{NA}
+#' @param G genotype matrix of n by m (individuals by SNPs), with values in \eqn{[0,2]} or \code{NA}; or a \code{packedG} object made by \code{\link{pack_genotypes}} or \code{\link{read_bed}} (2-bit hard calls; same results, 32 times less memory) or by \code{\link{pack_dosages}} (1-byte imputed dosages; 8 times less memory)
 #' @param K number of ancestry populations (at least 2)
 #' @param pinit list of starting values of parameters: Q (nxK ancestry proportions); P (Kxm ancestry population allele freq). If not provided, a k-means clustering will be used to provide an initial estimate as starting values.
 #' @param Kem  number of EM iterations within each ECME step
@@ -19,6 +19,7 @@
 #' @param trace whether to print the log likelihood at each iteration
 #' @param ncores number of threads used by the compiled code (OpenMP; ignored if the package was built without OpenMP support)
 #' @param kmeans.snps maximum number of SNPs used by the k-means clustering that computes the starting values (smaller values reduce memory use and run time of the initialisation for large n)
+#' @param kmeans.n maximum number of individuals used by the k-means clustering; when there are more, a random subset is clustered and the starting allele frequencies are computed from it. The k-means step needs about 32 x min(n, kmeans.n) x kmeans.snps bytes of working memory, which for large packed data sets can exceed the memory used by the genotypes; smaller values of kmeans.snps (e.g. 1000) are then recommended
 #' @param ... additional inputs passed to kmeans() to compute the initial parameter values (e.g. \code{nstart})
 #' @return
 #' \describe{
@@ -34,7 +35,7 @@
 #' @export
 #'
 #' @references
-#' Wu B (2026) Radmixture: an R package for fast and robust likelihood-based estimation of admixture model for global ancestry inference. tech rep.
+#' B. Wu (2026) Radmixture: fast, memory-efficient admixture estimation in R, with bi-cross-validation for choosing the number of ancestral populations. tech rep.
 #'
 #' Ko S, Chu BB, Peterson D, Okenwa C, Papp JC, Alexander DH, et al. (2023) Unsupervised discovery of ancestry-informative markers and genetic admixture proportions in biobank-scale datasets. Am J Hum Genet. 2023 Feb 2;110(2):314–25.
 #'
@@ -78,9 +79,9 @@
 #' }
 #' @export
 Radmixture <- function(G, K=2, pinit=NULL, Kem=5, maxit=1e2, rtol=1e-7, trace=FALSE,
-                       ncores=1, kmeans.snps=5000, ...) {
+                       ncores=1, kmeans.snps=5000, kmeans.n=20000, ...) {
     chk = check_G(G); G = chk$G
-    n = nrow(G); m = ncol(G)
+    n = chk$n; m = chk$m
     K = as.integer(K)
     if(length(K)!=1 || is.na(K) || K<2) stop("K must be an integer >= 2")
     if(K>=n) stop("K must be smaller than the number of individuals")
@@ -90,7 +91,7 @@ Radmixture <- function(G, K=2, pinit=NULL, Kem=5, maxit=1e2, rtol=1e-7, trace=FA
     if(length(rtol)!=1 || is.na(rtol)) stop("rtol must be a number")
 
     if(is.null(pinit)) {
-        init = init_kmeans(G, K, kmeans.snps, chk$stats, ...)
+        init = init_kmeans(G, K, kmeans.snps, chk$stats, kmeans.n=kmeans.n, ...)
         Q.ki = init$Q.ki; P.kj = init$P.kj
     } else {
         if(!is.list(pinit) || is.null(pinit$Q) || is.null(pinit$P)) stop("pinit must be a list with components Q and P")
@@ -118,13 +119,18 @@ Radmixture <- function(G, K=2, pinit=NULL, Kem=5, maxit=1e2, rtol=1e-7, trace=FA
 
 ## validate G without copying it when it is already a double matrix (integer/logical input is converted once)
 check_G <- function(G){
+    if(inherits(G, "packedG")){                 # packed genotypes are used as they are
+        st = .Call(C_Gsummary, G)
+        if(st$nobs<1) stop("G has no observed genotypes")
+        return(list(G=G, stats=st, n=G$n, m=G$m))
+    }
     if(is.data.frame(G)) G = as.matrix(G)
     if(!is.matrix(G) || !(is.numeric(G) || is.logical(G))) stop("G must be a numeric matrix (individuals x SNPs)")
     if(!is.double(G)) storage.mode(G) = "double"
     st = .Call(C_Gsummary, G)
     if(st$nobs<1) stop("G has no observed genotypes")
     if(st$range[1]<0 || st$range[2]>2) stop("genotypes/dosages in G must lie in [0,2] (use NA for missing values)")
-    list(G=G, stats=st)
+    list(G=G, stats=st, n=nrow(G), m=ncol(G))
 }
 
 check_count <- function(x, name){
@@ -140,15 +146,17 @@ is_converged <- function(llk, rtol){
 }
 
 ## k-means starting values computed from (a random subset of) the polymorphic SNPs
-init_kmeans <- function(G, K, kmeans.snps=5000, stats=.Call(C_Gsummary, G), ...){
-    n = nrow(G); m = ncol(G)
+init_kmeans <- function(G, K, kmeans.snps=5000, stats=.Call(C_Gsummary, G), kmeans.n=20000, ...){
+    n = dim(G)[1]; m = dim(G)[2]
     mu = stats$mean; s = stats$sd                 # column means/SDs computed in C (no copy of G)
     poly = which(is.finite(s) & s>0)
     if(length(poly)<1) stop("all SNPs are monomorphic")
     if(length(poly)>kmeans.snps) poly = sort(sample(poly, kmeans.snps))
-    X = .Call(C_Gstd, G, as.integer(poly), mu, s)   # standardized genotypes; missing set to the SNP mean
-    cl = kmeans_starts(X, K, ...)$cluster
-    Q.ki = matrix(tabulate(cl, nbins=K)/n, K, n)
+    rows = if(n>kmeans.n) sort(sample.int(n, kmeans.n)) else seq_len(n)
+    X = .Call(C_Gstd, G, as.integer(poly), mu, s, as.integer(rows))   # standardized genotypes; missing set to the SNP mean
+    cl = integer(n)                                    # 0 = not clustered (ignored by C_Gclustfreq)
+    cl[rows] = kmeans_starts(X, K, ...)$cluster
+    Q.ki = matrix(tabulate(cl, nbins=K)/length(rows), K, n)
     P.kj = .Call(C_Gclustfreq, G, as.integer(cl), K)   # cluster allele frequencies (no subsetting of G)
     bad = !is.finite(P.kj)
     if(any(bad)) P.kj[bad] = (matrix(mu, K, m, byrow=TRUE)/2)[bad]

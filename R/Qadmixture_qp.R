@@ -7,7 +7,7 @@
 #' Here we assume P is given (e.g. estimated from a reference panel) and estimate Q for each individual, using EM starting values
 #' followed by quadratic programming with quasi-Newton acceleration. Missing genotypes (\code{NA}) are ignored.
 #'
-#' @param G genotype matrix of n by m, with values in \eqn{[0,2]} or \code{NA}
+#' @param G genotype matrix of n by m, with values in \eqn{[0,2]} or \code{NA}; or a \code{packedG} object (see \code{\link{pack_genotypes}}, \code{\link{pack_dosages}} and \code{\link{read_bed}})
 #' @param P Kxm matrix of allele freqs for K ancestry populations
 #' @param pinit list with starting values Q (nxK ancestry proportions). If not provided, all individuals start from equal proportions 1/K.
 #' @param Kem  number of EM iterations within each ECME step
@@ -26,7 +26,7 @@
 #' }
 #'
 #' @references
-#' B. Wu (2026) Radmixture: an R package for fast and robust likelihood-based estimation of admixture model for global ancestry inference. tech rep.
+#' B. Wu (2026) Radmixture: fast, memory-efficient admixture estimation in R, with bi-cross-validation for choosing the number of ancestral populations. tech rep.
 #'
 #' D.H. Alexander, J. Novembre, and K. Lange (2009) Fast model-based estimation of ancestry in unrelated individuals. Genome Research, 19:1655-1664.
 #'
@@ -44,8 +44,8 @@
 #' barplot(t(a1$Q), col=rainbow(K), xlab="Individual #", ylab="Ancestry", border=NA)
 #' matplot(a1$Q, Q); abline(0,1, col=K+1, lwd=2, lty=2)
 Qadmixture  <-  function(G, P, pinit=NULL, Kem=5, maxit=1e2, rtol=1e-7, trace=FALSE, ncores=1){
-    G = check_G(G)$G
-    n = nrow(G); m = ncol(G)
+    chk = check_G(G); G = chk$G
+    n = chk$n; m = chk$m
     if(!is.matrix(P) || ncol(P)!=m) stop("P must be a K x m matrix, with m = ncol(G)")
     K = nrow(P)
     if(K<2) stop("P must have at least 2 rows (ancestral populations)")

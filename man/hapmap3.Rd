@@ -7,12 +7,13 @@
 \format{
 A data list hapmap3 with two components
 \describe{
-  \item{Y}{ population indicators: 1,2,3,4 for (CEU, ASW, MEX, YRI)  }
-  \item{G}{ 324x13928 matrix of genotypes (0/1/2, \code{NA} = missing) }
+\item{Y}{ population indicators: 1,2,3,4 for (CEU, ASW, MEX, YRI)  }
+\item{G}{ 324x13928 matrix of genotypes (0/1/2, \code{NA} = missing) }
 }
 }
 \source{
-\url{https://dalexander.github.io/admixture/download.html}
+\url{https://dalexander.github.io/admixture/download.html}. The original PLINK files are included in the package
+(\code{system.file("extdata", "hapmap3.bed", package="Radmixture")}) and can be read with \code{\link{read_bed}}.
 }
 \usage{
 data(hapmap3)
@@ -25,7 +26,9 @@ Data are constructed from the Phase 3 of the HapMap Project. Selected individual
 (4) YRI: Yoruba in Ibadan, Nigeria (n=113).
 A subset of the 1,440,616 available markers were chosen according to two criteria: (1) to minimize background linkage disequilibrium, adjacent markers must be no closer than 200 kb apart,
 and (2) no more than 5\% of the genotypes must be missing.
-Based on the genotypes for these markers for the unrelated individuals from the CEU, YRI, MEX, and ASW samples, a data set of 13,928 markers typed on 324 individuals was selected. Genotypes are coded as the number of copies of allele A2 in the original PLINK files; the 11,894 missing genotypes (0.26\%) are coded as \code{NA}. Rows and columns are named by individual and SNP identifiers.
+Based on the genotypes for these markers for the unrelated individuals from the CEU, YRI, MEX, and ASW samples, a data set of 13,928 markers typed on 324 individuals was selected. Genotypes
+are coded as the number of copies of allele A2 in the original PLINK files; the 11,894 missing genotypes (0.26\%) are coded as \code{NA}.
+Rows and columns are named by individual and SNP identifiers.
 }
 \examples{
 data(hapmap3); G = hapmap3$G; Y = hapmap3$Y
@@ -45,9 +48,9 @@ pairs(h1$Q, col=Y, pch=Y)
 }
 }
 \references{
-Wu B (2026) Radmixture: an R package for fast and robust likelihood-based estimation of admixture model for global ancestry inference. tech rep.
+B. Wu (2026) Radmixture: fast, memory-efficient admixture estimation in R, with bi-cross-validation for choosing the number of ancestral populations. tech rep.
 
-Ko S, Chu BB, Peterson D, Okenwa C, Papp JC, Alexander DH, et al. (2023) Unsupervised discovery of ancestry-informative markers and genetic admixture proportions in biobank-scale datasets. Am J Hum Genet. 2023 Feb 2;110(2):314–25. 
+Ko S, Chu BB, Peterson D, Okenwa C, Papp JC, Alexander DH, et al. (2023) Unsupervised discovery of ancestry-informative markers and genetic admixture proportions in biobank-scale datasets. Am J Hum Genet. 2023 Feb 2;110(2):314–25.
 
 D.H. Alexander, J. Novembre, and K. Lange (2009) Fast model-based estimation of ancestry in unrelated individuals. Genome Research, 19:1655-1664.
 
