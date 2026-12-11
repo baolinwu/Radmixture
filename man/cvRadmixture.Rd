@@ -143,5 +143,5 @@ A.B. Owen and P.O. Perry (2009). Bi-cross-validation of the SVD and the nonnegat
 
 G.L. Steele, D. Lea and C.H. Flood (2014). Fast splittable pseudorandom number generators. ACM SIGPLAN Notices, 49(10):453-472. \doi{10.1145/2714064.2660195}
 
-B. Wu (2026). Radmixture: fast, memory-efficient admixture estimation in R, with bi-cross-validation for choosing the number of ancestral populations. tech rep.
+B. Wu (2026). Radmixture: an R package for fast, memory-efficient admixture estimation and bi-cross-validation to select the number of ancestral populations. tech rep.
 }

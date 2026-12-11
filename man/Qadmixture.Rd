@@ -63,7 +63,7 @@ barplot(t(a1$Q), col=rainbow(K), xlab="Individual #", ylab="Ancestry", border=NA
 matplot(a1$Q, Q); abline(0,1, col=K+1, lwd=2, lty=2)
 }
 \references{
-B. Wu (2026) Radmixture: fast, memory-efficient admixture estimation in R, with bi-cross-validation for choosing the number of ancestral populations. tech rep.
+B. Wu (2026) Radmixture: an R package for fast, memory-efficient admixture estimation and bi-cross-validation to select the number of ancestral populations. tech rep.
 
 D.H. Alexander, J. Novembre, and K. Lange (2009) Fast model-based estimation of ancestry in unrelated individuals. Genome Research, 19:1655-1664.
 

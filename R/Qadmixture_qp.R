@@ -26,7 +26,7 @@
 #' }
 #'
 #' @references
-#' B. Wu (2026) Radmixture: fast, memory-efficient admixture estimation in R, with bi-cross-validation for choosing the number of ancestral populations. tech rep.
+#' B. Wu (2026) Radmixture: an R package for fast, memory-efficient admixture estimation and bi-cross-validation to select the number of ancestral populations. tech rep.
 #'
 #' D.H. Alexander, J. Novembre, and K. Lange (2009) Fast model-based estimation of ancestry in unrelated individuals. Genome Research, 19:1655-1664.
 #'

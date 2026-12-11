@@ -65,7 +65,7 @@ nextblock = local({ b = 0; function(){ b <<- b + 1
 identical(as.matrix(pack_dosages(nextblock)), as.matrix(pd))
 }
 \references{
-Wu B (2026) Radmixture: fast, memory-efficient admixture estimation in R, with bi-cross-validation for choosing the number of ancestral populations. tech rep.
+B. Wu (2026) Radmixture: an R package for fast, memory-efficient admixture estimation and bi-cross-validation to select the number of ancestral populations. tech rep.
 }
 \seealso{
 \code{\link{read_bed}}
